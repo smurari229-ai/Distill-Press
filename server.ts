@@ -154,6 +154,11 @@ app.use('/api/repurpose', (req: Request, res: Response, next) => {
   const now = Date.now();
   const forwarded = req.headers['x-forwarded-for'];
   const ip = (typeof forwarded === 'string' ? forwarded.split(',')[0] : req.ip) || 'unknown';
+  if (requestWindows.size > 5000) {
+    for (const [key, window] of requestWindows) {
+      if (window.resetAt <= now) requestWindows.delete(key);
+    }
+  }
   const current = requestWindows.get(ip);
   if (!current || current.resetAt <= now) {
     requestWindows.set(ip, { count: 1, resetAt: now + 60_000 });
@@ -177,7 +182,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 // STEP 1 — Extract 5 non-obvious, source-grounded content angles
 app.post('/api/repurpose/angles', async (req: Request, res: Response) => {
   try {
-    const body = req.body as {
+    const body = (req.body ?? {}) as {
       sourceContent?: unknown;
       targetAudience?: unknown;
       brandVoice?: unknown;
@@ -607,7 +612,7 @@ async function startServer() {
 
 // Vercel imports the Express app as a serverless function; local development
 // still runs the standalone Express + Vite middleware server.
-if (process.env.VERCEL !== '1') {
+if (!process.env.VERCEL) {
   startServer().catch((err) => {
     console.error('Failed to start server:', err);
     process.exit(1);
