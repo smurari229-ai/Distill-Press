@@ -12,11 +12,6 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
-
 const MODEL_ID = process.env.GEMINI_MODEL_ID || 'gemini-3.5-flash-lite';
 const MAX_SOURCE_CHARS = 80000;
 const ALLOWED_PLATFORMS = ['twitter', 'linkedin', 'instagram', 'newsletter'] as const;
@@ -49,8 +44,8 @@ function formatGeminiError(error: unknown): { status: number; message: string } 
 
   if (!process.env.GEMINI_API_KEY) {
     return {
-      status: 500,
-      message: 'API key is not configured. Please check your GEMINI_API_KEY in Settings > Secrets.',
+      status: 503,
+      message: 'AI generation is not configured yet. Add GEMINI_API_KEY to the server environment to enable it.',
     };
   }
   if (
@@ -96,6 +91,10 @@ async function runStructuredInteraction<T>(params: {
     throw new Error('GEMINI_API_KEY is missing');
   }
 
+  const ai = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: { headers: { 'User-Agent': 'distill-press' } },
+  });
   let lastError: unknown;
   const maxAttempts = 2;
 
@@ -124,7 +123,7 @@ async function runStructuredInteraction<T>(params: {
     } catch (error) {
       lastError = error;
       const status = getErrorStatus(error);
-      const isTransient = status === 429 || status === 502 || status === 503 || status === 504;
+      const isTransient = status === 502 || status === 503 || status === 504;
       if (attempt < maxAttempts && isTransient) {
         await delay(750 * attempt);
         continue;
