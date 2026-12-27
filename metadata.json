@@ -1,0 +1,6 @@
+{
+  "name": "Distill Press",
+  "description": "An editorial content repurposing studio that extracts non-obvious angles from long-form writing and transforms them into source-grounded LinkedIn, X, Instagram, short video, and newsletter assets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
