@@ -17,7 +17,7 @@ const ai = new GoogleGenAI({
   httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
 });
 
-const MODEL_ID = 'gemini-helium';
+const MODEL_ID = process.env.GEMINI_MODEL_ID || 'gemini-3.5-flash-lite';
 const MAX_SOURCE_CHARS = 80000;
 const ALLOWED_PLATFORMS = ['twitter', 'linkedin', 'instagram', 'newsletter'] as const;
 type DirectPlatform = (typeof ALLOWED_PLATFORMS)[number];
@@ -144,8 +144,31 @@ function validateString(value: unknown, fieldName: string, minLen = 1, maxLen = 
   return null;
 }
 
-const app = express();
+export const app = express();
+app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+
+// Best-effort per-instance guardrail. Use a shared store (e.g. Redis) for
+// enforceable cross-instance limits before enabling paid API usage.
+const requestWindows = new Map<string, { count: number; resetAt: number }>();
+app.use('/api/repurpose', (req: Request, res: Response, next) => {
+  const now = Date.now();
+  const forwarded = req.headers['x-forwarded-for'];
+  const ip = (typeof forwarded === 'string' ? forwarded.split(',')[0] : req.ip) || 'unknown';
+  const current = requestWindows.get(ip);
+  if (!current || current.resetAt <= now) {
+    requestWindows.set(ip, { count: 1, resetAt: now + 60_000 });
+    next();
+    return;
+  }
+  if (current.count >= 10) {
+    res.setHeader('Retry-After', String(Math.ceil((current.resetAt - now) / 1000)));
+    res.status(429).json({ error: 'Too many requests. Please wait one minute and try again.' });
+    return;
+  }
+  current.count += 1;
+  next();
+});
 
 // Health endpoint
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -583,7 +606,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+// Vercel imports the Express app as a serverless function; local development
+// still runs the standalone Express + Vite middleware server.
+if (process.env.VERCEL !== '1') {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
